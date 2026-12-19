@@ -51,6 +51,49 @@ def test_schema_version_and_migrations_apply_in_order(tmp_path):
     fresh.close()
 
 
+def test_migration_6_renames_runs_cut_floor_and_keeps_the_rows(tmp_path):
+    """A version 5 database made before the October 2026 rename has runs.cut_floor. Connect
+    renames it to cut_autocut with the rows as they were, so a run can record its totals; a
+    version 5 database that already has cut_autocut only gets the new version number."""
+    path = tmp_path / "v5.db"
+    old = sqlite3.connect(str(path))
+    v5 = store.SCHEMA.replace("cut_autocut INTEGER", "cut_floor INTEGER")
+    assert v5 != store.SCHEMA
+    old.executescript(v5)
+    old.execute("INSERT INTO kv (key, value) VALUES (?, '5')", (store.SCHEMA_VERSION_KEY,))
+    old.execute(
+        "INSERT INTO runs (kind, started_at, ok, cut_floor, cut_prune) VALUES ('run', '2026-10-01T00:00:00+00:00', 1, 7, 3)"
+    )
+    old.commit()
+    assert "cut_floor" in store._columns(old, "runs") and "cut_autocut" not in store._columns(old, "runs")
+    old.close()
+
+    conn = store.connect(path)
+    assert store.schema_version(conn) == 6 == store.SCHEMA_VERSION
+    columns = store._columns(conn, "runs")
+    assert "cut_autocut" in columns and "cut_floor" not in columns
+    assert tuple(conn.execute("SELECT cut_autocut, cut_prune FROM runs WHERE id = 1").fetchone()) == (7, 3)
+    # what failed on the unmigrated database: the run recording its totals
+    run_id = store.begin_run(conn, "run")
+    store.finish_run(conn, run_id, ok=True, cut_autocut=2, cut_prune=0)
+    assert conn.execute("SELECT cut_autocut FROM runs WHERE id = ?", (run_id,)).fetchone()[0] == 2
+    store._migrate_6(conn)  # harmless on a database that already has the change
+    assert store._columns(conn, "runs") == columns
+    conn.close()
+
+    made_since = tmp_path / "v5-new-name.db"
+    new = sqlite3.connect(str(made_since))
+    new.executescript(store.SCHEMA)
+    new.execute("INSERT INTO kv (key, value) VALUES (?, '5')", (store.SCHEMA_VERSION_KEY,))
+    new.execute("INSERT INTO runs (kind, cut_autocut) VALUES ('run', 4)")
+    new.commit()
+    new.close()
+    conn = store.connect(made_since)
+    assert store.schema_version(conn) == 6
+    assert conn.execute("SELECT cut_autocut FROM runs").fetchone()[0] == 4
+    conn.close()
+
+
 def test_kv_delete(conn):
     store.kv_set(conn, "k", "v")
     assert store.kv_delete(conn, "k") and store.kv_get(conn, "k") is None and not store.kv_delete(conn, "k")

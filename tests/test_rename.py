@@ -44,7 +44,7 @@ def test_old_home_variable_still_works_with_a_warning(tmp_path, monkeypatch, cap
     assert caplog.text == ""
 
 
-def test_log_file_is_the_new_folder_on_a_mac_and_data_logs_elsewhere(tmp_path, monkeypatch):
+def test_log_file_is_the_new_folder_on_a_mac_and_data_logs_elsewhere(tmp_path, monkeypatch, real_log_file):
     """The old ~/Library/Logs/triage is not kept: the installers create the new folder before
     any run, so keeping the old one would have split the logs across two folders."""
     from bodh import logs

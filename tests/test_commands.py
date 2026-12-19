@@ -632,7 +632,8 @@ def test_schedule_install_and_uninstall_launchd_and_systemd(tmp_path, monkeypatc
     lines = installers.uninstall(root, kind="launchd", runner=runner, home=home)
     assert not list(agents.iterdir()) and any("removed" in line for line in lines)
     assert installers.uninstall(root, kind="launchd", runner=runner, home=home) == ["no bodh jobs installed"]
-    # systemd: the units, then enable --now
+    # systemd: the units, then enable --now (the runner is a fake; so is finding systemctl, which a Mac lacks)
+    monkeypatch.setattr(installers.shutil, "which", lambda name: f"/usr/bin/{name}")
     ran.clear()
     lines = installers.install(root, kind="systemd", runner=runner, home=home)
     units = home / ".config" / "systemd" / "user"

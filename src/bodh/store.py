@@ -134,7 +134,7 @@ def connect(path: Path) -> sqlite3.Connection:
 # existed); each numbered step below brings it one version on, inside one transaction, and
 # is written so that running it on a database that already has the change is harmless.
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 SCHEMA_VERSION_KEY = "schema_version"
 
 # The kv keys, named by the glossary. The names before October 2026 are moved by _migrate_4.
@@ -188,7 +188,16 @@ def _migrate_5(conn: sqlite3.Connection) -> None:
         conn.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {columns}")
 
 
-MIGRATIONS = {2: _migrate_2, 3: _migrate_3, 4: _migrate_4, 5: _migrate_5}
+def _migrate_6(conn: sqlite3.Connection) -> None:
+    """runs.cut_autocut: the column was `cut_floor` until October 2026. SCHEMA took the new name
+    then with no step here, so a database made before it kept the old column and every run
+    failed when it recorded its totals. A database made since has the new name already."""
+    columns = _columns(conn, "runs")
+    if "cut_floor" in columns and "cut_autocut" not in columns:
+        conn.execute("ALTER TABLE runs RENAME COLUMN cut_floor TO cut_autocut")
+
+
+MIGRATIONS = {2: _migrate_2, 3: _migrate_3, 4: _migrate_4, 5: _migrate_5, 6: _migrate_6}
 
 
 def schema_version(conn: sqlite3.Connection) -> int:

@@ -8,8 +8,10 @@ from pathlib import Path
 import pytest
 from fakes import FakeClient, FakeItem, FakeLLM, FakeReader, make_item  # noqa: F401  (re-exported for the tests)
 
-from bodh import store
+from bodh import logs, store
 from bodh.config import Config
+
+_REAL_LOG_FILE = logs.log_file
 
 
 @pytest.fixture(autouse=True)
@@ -22,10 +24,25 @@ def _no_real_launchd(monkeypatch):
     monkeypatch.setattr(jobs, "stray_processes", lambda root=None: [])
 
 
+@pytest.fixture(autouse=True)
+def _no_real_log(monkeypatch):
+    """On a Mac the log is ~/Library/Logs/bodh/bodh.log, the installed service's own file: a
+    test that sets up logging must not write there, and one that shows the log's tail must
+    not read it. Every test logs under its own data folder; `real_log_file` gives the rule back."""
+    monkeypatch.setattr(logs, "log_file", lambda data_dir: data_dir / "logs" / "bodh.log")
+
+
+@pytest.fixture
+def real_log_file(monkeypatch):
+    """`logs.log_file` as shipped, for the test of where the log lives."""
+    monkeypatch.setattr(logs, "log_file", _REAL_LOG_FILE)
+
+
 @pytest.fixture
 def cfg(tmp_path: Path) -> Config:
     c = Config()
     c.root = tmp_path
+    c.timezone = "UTC"  # the default is the machine's zone; the tests' instants are written in UTC
     (tmp_path / "data").mkdir()
     (tmp_path / "profile").mkdir()
     (tmp_path / "profile" / "about.md").write_text("# About the student\nStudent: test.\n", encoding="utf-8")

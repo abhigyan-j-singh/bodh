@@ -120,5 +120,6 @@ print it.
 Database column names and stored values keep their first spelling (`bucket`, `exploration`,
 `floor`, `bankruptcy`, `blast`, `nudge`, `wrong`, `second_look`, `teacher`); the glossary's
 names are used at the boundary (`store.cut_mode_name` and friends, the console, `--json`).
+One column is the exception: `runs.cut_autocut` was `cut_floor` until migration 6 renamed it.
 Schema changes are numbered migrations in `store.py`, each idempotent and tested from the
 previous shape; the kv keys are the named constants in `store.py`.
