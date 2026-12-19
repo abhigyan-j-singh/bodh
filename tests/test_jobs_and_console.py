@@ -187,16 +187,22 @@ def test_console_serves_status_actions_and_output(conn, cfg, tmp_path):
     assert os.environ.get("BODH_HOME") != str(cfg.root)  # the child env carries it, the test process does not
 
 
-def test_console_state_and_stop_all_without_launchd(conn, cfg, tmp_path):
+def test_console_state_and_stop_all_without_launchd(conn, cfg, tmp_path, monkeypatch):
     from bodh.console import console_log
 
-    st = jobs.console_state(cfg)
-    assert st["up"] is False and st["url"] == "http://127.0.0.1:8766" and st["note"] == ""
-    console_log(cfg.root / cfg.data_dir, "cannot listen on 127.0.0.1:8766: address in use")
-    st = jobs.console_state(cfg)
-    assert "address in use" in st["note"]
-    text = jobs.render_status_text(jobs.status(cfg, conn))
-    assert "console: not answering" in text and "address in use" in text
+    def refused(address, timeout=None):
+        raise ConnectionRefusedError
+
+    # nothing of this project's listens yet; the default port may be the installed console's own
+    with monkeypatch.context() as nothing_listening:
+        nothing_listening.setattr(jobs.socket, "create_connection", refused)
+        st = jobs.console_state(cfg)
+        assert st["up"] is False and st["url"] == "http://127.0.0.1:8766" and st["note"] == ""
+        console_log(cfg.root / cfg.data_dir, "cannot listen on 127.0.0.1:8766: address in use")
+        st = jobs.console_state(cfg)
+        assert "address in use" in st["note"]
+        text = jobs.render_status_text(jobs.status(cfg, conn))
+        assert "console: not answering" in text and "address in use" in text
     # a live console: console.json points at it and the port answers
     panel = Console(cfg, conn, command=_fake_command(tmp_path), host="127.0.0.1", port=0)
     import socket
@@ -206,7 +212,8 @@ def test_console_state_and_stop_all_without_launchd(conn, cfg, tmp_path):
         panel.port = sock.getsockname()[1]
     threading.Thread(target=panel.serve, daemon=True).start()
     for _ in range(50):
-        if jobs.console_state(cfg)["up"]:
+        st = jobs.console_state(cfg)
+        if st["up"] and st["url"].endswith(str(panel.port)):  # this console, not one on the default port
             break
         time.sleep(0.1)
     st = jobs.console_state(cfg)
