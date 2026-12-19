@@ -6,6 +6,13 @@ Every change a user could notice, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A database made before the rename kept the column `runs.cut_floor`, and every run ended with
+  `no such column: cut_autocut` after its work was done (the batch was submitted, the run was
+  recorded as failed). The database is now brought to schema version 6 the next time anything
+  opens it: the column is renamed, the rows are kept. Nothing to run by hand.
+
 ### Renamed
 
 One word per thing, the same word everywhere (`docs/glossary.md`). Every old name keeps working
